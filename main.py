@@ -23,7 +23,7 @@ MODEL = "openai/gpt-oss-120b"
 DATABASE = "tokyo.db"
 
 intents = discord.Intents.default()
-intents.message_content = False 
+intents.message_content = True 
 intents.members = False
 intents.presences = False
 
@@ -82,7 +82,7 @@ async def save_message(author, content):
 async def get_history(limit=15):
 
     async with aiosqlite.connect(DATABASE) as db:
-
+        
         cursor = await db.execute(
             """
             SELECT author, content
