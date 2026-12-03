@@ -24,7 +24,8 @@ DATABASE = "tokyo.db"
 
 intents = discord.Intents.default()
 intents.message_content = True
-intents.members = True
+intents.members = False
+intents.presences = False
 
 bot = commands.Bot(
     command_prefix="!",
