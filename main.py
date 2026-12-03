@@ -159,7 +159,7 @@ async def memory(ctx):
     await ctx.reply(result[:1900])
 
 
-@bot.command()
+bot.command()
 async def summary(ctx):
 if ctx.author.id != OWNER_ID:
 return
@@ -178,4 +178,5 @@ conversation = "\n".join(
     f"{author}: {content}" for author, content in reversed(rows)
 )
 
-await ctx.reply(conversation[:1900])
+await ctx.reply(conversation[:190
+0])
