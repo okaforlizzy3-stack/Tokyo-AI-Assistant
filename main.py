@@ -159,7 +159,7 @@ async def memory(ctx):
     await ctx.reply(result[:1900])
 
 
-bot.command()
+@bot.command()
 async def summary(ctx):
 if ctx.author.id != OWNER_ID:
 return
