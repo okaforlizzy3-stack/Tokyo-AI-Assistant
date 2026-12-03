@@ -178,5 +178,6 @@ conversation = "\n".join(
     f"{author}: {content}" for author, content in reversed(rows)
 )
 
-await ctx.reply(conversation[:190
-0])
+await ctx.reply(conversation[:1900])
+
+bot.run(TOKEN)
