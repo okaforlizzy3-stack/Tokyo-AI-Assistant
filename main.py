@@ -1090,16 +1090,18 @@ async def on_message(message):
         )
 
 
-# ==============================
-# STARTUP
-# ==============================
+==============================
+
+STARTUP
+
+==============================
 
 async def main():
 
-    await initialize_database()
+await initialize_database()
 
-    async with bot:
-        await bot.start(TOKEN)
+async with bot:
+    await bot.start(TOKEN)
 
-
+if name == "main":
 asyncio.run(main())
