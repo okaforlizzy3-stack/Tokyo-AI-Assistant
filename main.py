@@ -3,7 +3,6 @@ import discord
 import aiosqlite
 from groq import AsyncGroq
 from discord.ext import commands
-from datetime import datetime, timezone
 
 TOKEN = os.environ["DISCORD_TOKEN"]
 OWNER_ID = int(os.environ["OWNER_ID"])
@@ -33,6 +32,7 @@ Personality:
 - Avoid robotic replies.
 - Address your owner as ToKyo.
 """
+
 
 async def setup_database():
     async with aiosqlite.connect("tokyo.db") as db:
@@ -65,7 +65,6 @@ async def on_message(message):
     if message.author.bot:
         return
 
-    # Record messages only in approved channels.
     if message.guild and message.channel.id in CHANNEL_IDS:
         async with aiosqlite.connect("tokyo.db") as db:
             await db.execute(
@@ -79,8 +78,8 @@ async def on_message(message):
             )
             await db.commit()
 
-    # Only the owner can use the personal AI.
     if message.author.id != OWNER_ID:
+        await bot.process_commands(message)
         return
 
     if isinstance(message.channel, discord.DMChannel):
@@ -112,14 +111,16 @@ async def on_message(message):
         async with message.channel.typing():
             try:
                 response = await ai.chat.completions.create(
-                    model="llama-3.3-70b-versatile",
+                    model="openai/gpt-oss-120b",
                     messages=context
                 )
                 await message.reply(
                     response.choices[0].message.content[:1900]
                 )
             except Exception as error:
-                await message.reply("I'm having trouble connecting to my AI engine.")
+                await message.reply(
+                    "I'm having trouble connecting to my AI engine."
+                )
                 print(error)
 
     await bot.process_commands(message)
@@ -157,6 +158,7 @@ async def memory(ctx):
 
     result = "\n".join(f"{i}. {content}" for i, content in rows)
     await ctx.reply(result[:1900])
+
 
 @bot.command()
 async def summary(ctx):
