@@ -158,26 +158,26 @@ async def memory(ctx):
     result = "\n".join(f"{i}. {content}" for i, content in rows)
     await ctx.reply(result[:1900])
 
-
 @bot.command()
 async def summary(ctx):
-if ctx.author.id != OWNER_ID:
-return
+    if ctx.author.id != OWNER_ID:
+        return
 
-async with aiosqlite.connect("tokyo.db") as db:
-    cursor = await db.execute(
-        "SELECT author, content FROM messages ORDER BY rowid DESC LIMIT 20"
+    async with aiosqlite.connect("tokyo.db") as db:
+        cursor = await db.execute(
+            "SELECT author, content FROM messages ORDER BY rowid DESC LIMIT 20"
+        )
+        rows = await cursor.fetchall()
+
+    if not rows:
+        await ctx.reply("No conversation history yet, ToKyo.")
+        return
+
+    conversation = "\n".join(
+        f"{author}: {content}" for author, content in reversed(rows)
     )
-    rows = await cursor.fetchall()
 
-if not rows:
-    await ctx.reply("No conversation history yet, ToKyo.")
-    return
+    await ctx.reply(conversation[:1900])
 
-conversation = "\n".join(
-    f"{author}: {content}" for author, content in reversed(rows)
-)
-
-await ctx.reply(conversation[:1900])
 
 bot.run(TOKEN)
