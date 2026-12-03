@@ -23,7 +23,7 @@ MODEL = "openai/gpt-oss-120b"
 DATABASE = "tokyo.db"
 
 intents = discord.Intents.default()
-intents.message_content = True
+intents.message_content = False 
 intents.members = False
 intents.presences = False
 
