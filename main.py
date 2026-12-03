@@ -1045,7 +1045,10 @@ async def on_message(message):
 
     # SERVER MENTIONS
 
-    if bot.user in message.mentions:
+    if bot.user and any(
+    user.id == bot.user.id
+    for user in message.mentions
+):
 
         handled = await handle_natural_action(message)
 
