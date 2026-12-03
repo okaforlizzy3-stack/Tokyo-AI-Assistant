@@ -171,7 +171,7 @@ async with aiosqlite.connect("tokyo.db") as db:
     rows = await cursor.fetchall()
 
 if not rows:
-    await ctx.reply("I don't have any conversation history yet, ToKyo.")
+    await ctx.reply("No conversation history yet, ToKyo.")
     return
 
 conversation = "\n".join(
