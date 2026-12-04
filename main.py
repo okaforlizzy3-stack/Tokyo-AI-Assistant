@@ -2,48 +2,64 @@ import os
 import re
 import io
 import asyncio
+import logging
 import aiohttp
 import aiosqlite
 import discord
-
-from datetime import datetime, timezone
-from groq import AsyncGroq
+f
+rom datetime import datetime, timezone
+from groq import (
+    AsyncGroq,
+    RateLimitError,
+    AuthenticationError,
+    APIConnectionError,
+    APITimeoutError,
+    InternalServerError,
+    APIStatusError,
+)
 from discord.ext import commands
-
 
 # ==============================
 # CONFIGURATION
 # ==============================
-
-TOKEN = os.environ["DISCORD_TOKEN"]
+l
+ogging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+)
+l
+ogger = logging.getLogger("tokyo")
+T
+OKEN = os.environ["DISCORD_TOKEN"]
 OWNER_ID = int(os.environ["OWNER_ID"])
 GROQ_API_KEY = os.environ["GROQ_API_KEY"]
-
-MODEL = "openai/gpt-oss-120b"
+M
+ODEL = "openai/gpt-oss-120b"
 DATABASE = "tokyo.db"
-
-intents = discord.Intents.default()
-intents.message_content = True 
+i
+ntents = discord.Intents.default()
+intents.message_content = True
 intents.members = True
-
-bot = commands.Bot(
+b
+ot = commands.Bot(
     command_prefix="!",
     intents=intents
 )
-
-client = AsyncGroq(
-    api_key=GROQ_API_KEY
+c
+lient = AsyncGroq(
+    api_key=GROQ_API_KEY,
+    max_retries=0,
+    timeout=30.0,
 )
-
+A
+I_SEMAPHORE = asyncio.Semaphore(2)
 
 # ==============================
 # DATABASE
 # ==============================
 
 async def initialize_database():
-
     async with aiosqlite.connect(DATABASE) as db:
-
         await db.execute("""
             CREATE TABLE IF NOT EXISTS messages (
                 author TEXT,
@@ -63,9 +79,7 @@ async def initialize_database():
 
 
 async def save_message(author, content):
-
     async with aiosqlite.connect(DATABASE) as db:
-
         await db.execute(
             "INSERT INTO messages VALUES (?, ?, ?)",
             (
@@ -74,14 +88,11 @@ async def save_message(author, content):
                 datetime.now(timezone.utc).isoformat()
             )
         )
-
         await db.commit()
 
 
 async def get_history(limit=15):
-
     async with aiosqlite.connect(DATABASE) as db:
-        
         cursor = await db.execute(
             """
             SELECT author, content
@@ -91,7 +102,6 @@ async def get_history(limit=15):
             """,
             (limit,)
         )
-
         rows = await cursor.fetchall()
 
     return list(reversed(rows))
@@ -102,21 +112,16 @@ async def get_history(limit=15):
 # ==============================
 
 async def save_memory(content):
-
     async with aiosqlite.connect(DATABASE) as db:
-
         await db.execute(
             "INSERT INTO memory (content) VALUES (?)",
             (content,)
         )
-
         await db.commit()
 
 
 async def get_memory():
-
     async with aiosqlite.connect(DATABASE) as db:
-
         cursor = await db.execute(
             """
             SELECT content
@@ -125,7 +130,6 @@ async def get_memory():
             LIMIT 30
             """
         )
-
         rows = await cursor.fetchall()
 
     return [row[0] for row in rows]
@@ -133,27 +137,16 @@ async def get_memory():
 
 @bot.command()
 async def remember(ctx, *, content):
-
-    if ctx.author.id != OWNER_ID:
-        return
-
-    if ctx.guild is not None:
+    if ctx.author.id != OWNER_ID or ctx.guild is not None:
         return
 
     await save_memory(content)
-
-    await ctx.reply(
-        "Saved to private memory."
-    )
+    await ctx.reply("Saved to private memory.")
 
 
 @bot.command()
 async def memory(ctx):
-
-    if ctx.author.id != OWNER_ID:
-        return
-
-    if ctx.guild is not None:
+    if ctx.author.id != OWNER_ID or ctx.guild is not None:
         return
 
     memories = await get_memory()
@@ -174,7 +167,6 @@ async def memory(ctx):
 # ==============================
 
 def can_moderate(ctx):
-
     if ctx.author.id == OWNER_ID:
         return True
 
@@ -190,7 +182,6 @@ def can_moderate(ctx):
 
 
 def can_kick(ctx):
-
     if ctx.author.id == OWNER_ID:
         return True
 
@@ -202,8 +193,7 @@ def can_kick(ctx):
     return (
         permissions.administrator
         or permissions.kick_members
-    )
-
+        ) 
 
 # ==============================
 # ROLE COMMANDS
@@ -211,37 +201,26 @@ def can_kick(ctx):
 
 @bot.command()
 async def createrole(ctx, *, name):
-
     if not can_moderate(ctx):
         await ctx.reply("Permission denied.")
         return
 
     try:
-
-        role = await ctx.guild.create_role(
-            name=name
-        )
+        role = await ctx.guild.create_role(name=name)
 
         await ctx.reply(
             f"Created role **{role.name}**."
         )
 
     except discord.Forbidden:
-
-        await ctx.reply(
-            "I cannot create that role."
-        )
+        await ctx.reply("I cannot create that role.")
 
     except discord.HTTPException:
-
-        await ctx.reply(
-            "Discord couldn't create that role."
-        )
+        await ctx.reply("Discord couldn't create that role.")
 
 
 @bot.command()
 async def assign(ctx, member: discord.Member, *, role_name):
-
     if not can_moderate(ctx):
         await ctx.reply("Permission denied.")
         return
@@ -260,7 +239,6 @@ async def assign(ctx, member: discord.Member, *, role_name):
         return
 
     try:
-
         await member.add_roles(role)
 
         await ctx.reply(
@@ -268,13 +246,11 @@ async def assign(ctx, member: discord.Member, *, role_name):
         )
 
     except discord.Forbidden:
-
         await ctx.reply("I cannot assign that role.")
 
 
 @bot.command()
 async def removerole(ctx, member: discord.Member, *, role_name):
-
     if not can_moderate(ctx):
         await ctx.reply("Permission denied.")
         return
@@ -293,7 +269,6 @@ async def removerole(ctx, member: discord.Member, *, role_name):
         return
 
     try:
-
         await member.remove_roles(role)
 
         await ctx.reply(
@@ -301,15 +276,15 @@ async def removerole(ctx, member: discord.Member, *, role_name):
         )
 
     except discord.Forbidden:
+        await ctx.reply("I cannot remove that role.")
 
-        await ctx.reply("I cannot remove that role.") 
+
 # ==============================
 # DELETE ROLE
 # ==============================
 
 @bot.command()
 async def deleterole(ctx, *, role_name):
-
     if not can_moderate(ctx):
         await ctx.reply("Permission denied.")
         return
@@ -328,7 +303,6 @@ async def deleterole(ctx, *, role_name):
         return
 
     try:
-
         await role.delete()
 
         await ctx.reply(
@@ -336,7 +310,6 @@ async def deleterole(ctx, *, role_name):
         )
 
     except discord.Forbidden:
-
         await ctx.reply("I cannot delete that role.")
 
 
@@ -345,8 +318,12 @@ async def deleterole(ctx, *, role_name):
 # ==============================
 
 @bot.command()
-async def kick(ctx, member: discord.Member, *, reason="No reason provided"):
-
+async def kick(
+    ctx,
+    member: discord.Member,
+    *,
+    reason="No reason provided"
+):
     if not can_kick(ctx):
         await ctx.reply("Permission denied.")
         return
@@ -364,7 +341,6 @@ async def kick(ctx, member: discord.Member, *, reason="No reason provided"):
         return
 
     try:
-
         await member.kick(reason=reason)
 
         await ctx.reply(
@@ -372,16 +348,13 @@ async def kick(ctx, member: discord.Member, *, reason="No reason provided"):
         )
 
     except discord.Forbidden:
-
         await ctx.reply("I cannot kick that member.")
-
 
 # ==============================
 # IMAGE SEARCH
 # ==============================
 
 async def send_image(ctx, query):
-
     search_url = "https://commons.wikimedia.org/w/api.php"
 
     params = {
@@ -400,7 +373,6 @@ async def send_image(ctx, query):
     }
 
     try:
-
         async with aiohttp.ClientSession(
             headers=headers
         ) as session:
@@ -426,10 +398,7 @@ async def send_image(ctx, query):
                 return
 
             for page in pages.values():
-
-                image_info = page.get(
-                    "imageinfo", []
-                )
+                image_info = page.get("imageinfo", [])
 
                 if not image_info:
                     continue
@@ -448,22 +417,19 @@ async def send_image(ctx, query):
                         continue
 
                     image_data = await image_response.read()
+                    content_type = image_response.headers.get(
+                        "Content-Type", ""
+                    )
 
                 if len(image_data) > 8 * 1024 * 1024:
                     continue
 
-                filename = "tokyo_image"
-
-                content_type = image_response.headers.get(
-                    "Content-Type", ""
-                )
-
                 if "png" in content_type:
-                    filename += ".png"
+                    filename = "tokyo_image.png"
                 elif "webp" in content_type:
-                    filename += ".webp"
+                    filename = "tokyo_image.webp"
                 else:
-                    filename += ".jpg"
+                    filename = "tokyo_image.jpg"
 
                 image_file = discord.File(
                     io.BytesIO(image_data),
@@ -474,19 +440,15 @@ async def send_image(ctx, query):
                     content=f"Here's an image of **{query}**.",
                     file=image_file
                 )
-
                 return
 
             await ctx.reply("Couldn't download a suitable image.")
 
     except asyncio.TimeoutError:
-
         await ctx.reply("Image search timed out.")
 
-    except Exception as error:
-
-        print("Image error:", error)
-
+    except Exception:
+        logger.exception("Image search failed.")
         await ctx.reply("Something went wrong with image search.")
 
 
@@ -495,15 +457,12 @@ async def send_image(ctx, query):
 # ==============================
 
 async def send_image_url(ctx, url):
-
     if not url.startswith(("https://", "http://")):
         await ctx.reply("Invalid image URL.")
         return
 
     try:
-
         async with aiohttp.ClientSession() as session:
-
             async with session.get(
                 url,
                 timeout=30
@@ -518,7 +477,9 @@ async def send_image_url(ctx, url):
                 )
 
                 if not content_type.startswith("image/"):
-                    await ctx.reply("That URL doesn't point directly to an image.")
+                    await ctx.reply(
+                        "That URL doesn't point directly to an image."
+                    )
                     return
 
                 image_data = await response.read()
@@ -543,19 +504,22 @@ async def send_image_url(ctx, url):
                     file=image_file
                 )
 
-    except Exception as error:
-
-        print("URL upload error:", error)
-
+    except Exception:
+        logger.exception("Image URL upload failed.")
         await ctx.reply("I couldn't upload that image.")
-        # ==============================
+
+# ==============================
 # AI ASSISTANT
 # ==============================
 
-async def ask_ai(user, message):
-
+async def ask_ai(user, message, include_private_memory=False):
     history = await get_history()
-    memories = await get_memory()
+
+    memories = (
+        await get_memory()
+        if user.id == OWNER_ID and include_private_memory
+        else []
+    )
 
     system_prompt = """
 You are Tokyo, a smart, helpful and conversational Discord AI assistant.
@@ -580,7 +544,6 @@ You are running inside Discord.
 """
 
     if user.id == OWNER_ID:
-
         system_prompt += "\nYou are speaking with your owner."
 
         if memories:
@@ -588,14 +551,10 @@ You are running inside Discord.
             system_prompt += "\n".join(memories)
 
     messages = [
-        {
-            "role": "system",
-            "content": system_prompt
-        }
+        {"role": "system", "content": system_prompt}
     ]
 
     for author, content in history:
-
         role = "assistant" if author == "Tokyo" else "user"
 
         messages.append({
@@ -608,36 +567,94 @@ You are running inside Discord.
         "content": message
     })
 
-    try:
+    messages = [messages[0]] + messages[1:][-11:]
 
-        completion = await client.chat.completions.create(
-            model=MODEL,
-            messages=messages,
-            temperature=0.7,
-            max_tokens=1500
-        )
+    async with AI_SEMAPHORE:
+        for attempt in range(3):
+            try:
+                completion = await client.chat.completions.create(
+                    model=MODEL,
+                    messages=messages,
+                    temperature=0.7,
+                    max_tokens=1200,
+                )
 
-        answer = completion.choices[0].message.content
+                answer = completion.choices[0].message.content
 
-        return answer or "I couldn't generate a response."
+                return answer or "I couldn't generate a response."
 
-    except Exception as error:
+            except RateLimitError as error:
+                logger.warning("Groq rate limit reached: %s", error)
 
-        print("Groq error:", error)
+                return (
+                    "⚠️ I've reached the current limit on my free AI "
+                    "service. Please try again later when the limit resets."
+                )
 
-        return "I'm having trouble connecting to my AI service."
+            except AuthenticationError:
+                logger.exception("Groq rejected the API key.")
 
+                return (
+                    "⚠️ My AI service could not authenticate. "
+                    "The bot owner needs to check the Groq API key."
+                )
+
+            except (
+                APITimeoutError,
+                APIConnectionError,
+                InternalServerError
+            ) as error:
+
+                logger.warning(
+                    "Temporary Groq error (attempt %s/3): %s",
+                    attempt + 1,
+                    error
+                )
+
+                if attempt < 2:
+                    await asyncio.sleep(2 ** attempt)
+                    continue
+
+                return (
+                    "⚠️ My AI service is temporarily unavailable. "
+                    "Please try again shortly."
+                )
+
+            except APIStatusError as error:
+                logger.exception(
+                    "Groq API returned HTTP %s",
+                    error.status_code
+                )
+
+                if error.status_code >= 500 and attempt < 2:
+                    await asyncio.sleep(2 ** attempt)
+                    continue
+
+                return (
+                    f"⚠️ My AI service returned an error "
+                    f"(HTTP {error.status_code}). Please try again later."
+                )
+
+            except Exception:
+                logger.exception(
+                    "Unexpected error while contacting Groq."
+                )
+
+                return (
+                    "⚠️ Something went wrong while I was generating "
+                    "a response. Please try again later."
+                )
+
+    return "⚠️ My AI service is temporarily unavailable."
 
 # ==============================
 # LONG MESSAGE HANDLER
 # ==============================
 
 async def send_long_message(destination, message):
-
     limit = 1900
 
     for index in range(0, len(message), limit):
-
         await destination.send(
             message[index:index + limit]
         )
@@ -649,7 +666,6 @@ async def send_long_message(destination, message):
 
 @bot.command()
 async def summary(ctx):
-
     if ctx.author.id != OWNER_ID:
         return
 
@@ -665,7 +681,6 @@ async def summary(ctx):
     )
 
     try:
-
         completion = await client.chat.completions.create(
             model=MODEL,
             messages=[
@@ -684,13 +699,22 @@ async def summary(ctx):
 
         result = completion.choices[0].message.content
 
-        await send_long_message(ctx, result)
+        await send_long_message(
+            ctx,
+            result or "I couldn't create a summary."
+        )
 
-    except Exception as error:
+    except RateLimitError:
+        await ctx.reply(
+            "⚠️ I've reached the current free AI limit. "
+            "Please try again later."
+        )
 
-        print("Summary error:", error)
-
-        await ctx.reply("I couldn't generate the summary.")
+    except Exception:
+        logger.exception("Summary generation failed.")
+        await ctx.reply(
+            "I couldn't generate the summary right now."
+        )
 
 
 # ==============================
@@ -699,37 +723,30 @@ async def summary(ctx):
 
 @bot.command()
 async def clear(ctx):
-
     if ctx.author.id != OWNER_ID:
         return
 
     async with aiosqlite.connect(DATABASE) as db:
-
-        await db.execute(
-            "DELETE FROM messages"
-        )
-
+        await db.execute("DELETE FROM messages")
         await db.commit()
 
     await ctx.reply("Conversation history cleared.")
-
 
 # ==============================
 # NATURAL LANGUAGE IMAGE COMMANDS
 # ==============================
 
 async def handle_image_request(message):
-
     content = message.content
 
     image_match = re.search(
-        r"(?:send|show|find|search for) (?:me )?(?:a )?(?:picture|photo|image) of (.+)",
+        r"(?:send|show|find|search for) "
+        r"(?:me )?(?:a )?(?:picture|photo|image) of (.+)",
         content,
         re.IGNORECASE
     )
 
     if image_match:
-
         query = re.sub(
             r"<@!?\d+>",
             "",
@@ -737,7 +754,6 @@ async def handle_image_request(message):
         ).strip()
 
         await send_image(message, query)
-
         return True
 
     url_match = re.search(
@@ -750,357 +766,318 @@ async def handle_image_request(message):
         content,
         re.IGNORECASE
     ):
-
         await send_image_url(
             message,
             url_match.group(0)
         )
-
         return True
 
     return False
 
-
 # ==============================
-# NATURAL LANGUAGE ACTIONS
+# NATURAL-LANGUAGE MODERATION
 # ==============================
 
 async def handle_natural_action(message):
-
     if message.guild is None:
         return False
 
     content = message.content.lower()
 
-    permissions = message.author.guild_permissions
+    if not can_moderate(message.author):
+        return False
 
-    can_manage = (
-        message.author.id == OWNER_ID
-        or permissions.administrator
-        or permissions.manage_roles
-    )
+    guild = message.guild
 
     # CREATE ROLE
+    if "create role" in content or "make a role" in content:
+        match = re.search(
+            r"(?:create|make) (?:a )?role (?:called|named) (.+)",
+            content
+        )
 
-    match = re.search(
-        r"create (?:a )?role called (.+)",
-        content
-    )
-
-    if match:
-
-        if not can_manage:
-            await message.reply("Permission denied.")
+        if not match:
+            await message.reply("Tell me the name of the role to create.")
             return True
 
-        role_name = match.group(1).strip().strip('"')
+        role_name = match.group(1).strip()
 
         try:
-
-            role = await message.guild.create_role(
-                name=role_name
-            )
-
+            role = await guild.create_role(name=role_name)
             await message.reply(
-                f"Created role **{role.name}**."
+                f"Created the role **{role.name}**."
             )
-
         except discord.Forbidden:
-
-            await message.reply("I cannot create that role.")
+            await message.reply("I don't have permission to create roles.")
+        except discord.HTTPException:
+            await message.reply("I couldn't create that role.")
 
         return True
 
     # ASSIGN ROLE
+    if "give" in content or "assign" in content:
+        if not message.mentions:
+            return False
 
-    match = re.search(
-        r"(?:assign|give) <@!?(\d+)> (?:the )?role (.+)",
-        message.content,
-        re.IGNORECASE
-    )
+        member = message.mentions[0]
 
-    if match:
-
-        if not can_manage:
-            await message.reply("Permission denied.")
-            return True
-
-        member = message.guild.get_member(
-            int(match.group(1))
+        match = re.search(
+            r"(?:role|the role) (?:called|named)?\s*(.+)",
+            content
         )
 
-        role_name = match.group(2).strip().strip('"')
+        if not match:
+            return False
 
-        role = discord.utils.get(
-            message.guild.roles,
-            name=role_name
+        role_name = match.group(1).strip()
+        role = discord.utils.find(
+            lambda r: r.name.lower() == role_name,
+            guild.roles
         )
 
-        if member is None or role is None:
-            await message.reply("Member or role not found.")
+        if not role:
+            await message.reply("I couldn't find that role.")
             return True
 
-        if role >= message.guild.me.top_role:
+        if role >= guild.me.top_role:
             await message.reply("That role is above my highest role.")
             return True
 
         try:
-
             await member.add_roles(role)
-
             await message.reply(
                 f"Assigned **{role.name}** to {member.mention}."
             )
-
         except discord.Forbidden:
-
-            await message.reply("I cannot assign that role.")
+            await message.reply("I don't have permission to assign that role.")
 
         return True
 
-    # REMOVE ROLE
+    # REMOVE ROLE FROM MEMBER
+    if "remove" in content and "role" in content:
+        if not message.mentions:
+            return False
 
-    match = re.search(
-        r"remove <@!?(\d+)> from (?:the )?role (.+)",
-        message.content,
-        re.IGNORECASE
-    )
+        member = message.mentions[0]
 
-    if match:
-
-        if not can_manage:
-            await message.reply("Permission denied.")
-            return True
-
-        member = message.guild.get_member(
-            int(match.group(1))
+        match = re.search(
+            r"remove (?:the )?role (?:called|named)?\s*(.+)",
+            content
         )
 
-        role_name = match.group(2).strip().strip('"')
+        if not match:
+            return False
 
-        role = discord.utils.get(
-            message.guild.roles,
-            name=role_name
+        role_name = match.group(1).strip()
+        role = discord.utils.find(
+            lambda r: r.name.lower() == role_name,
+            guild.roles
         )
 
-        if member is None or role is None:
-            await message.reply("Member or role not found.")
+        if not role:
+            await message.reply("I couldn't find that role.")
             return True
 
-        if role >= message.guild.me.top_role:
+        if role >= guild.me.top_role:
             await message.reply("That role is above my highest role.")
             return True
 
         try:
-
             await member.remove_roles(role)
-
             await message.reply(
                 f"Removed **{role.name}** from {member.mention}."
             )
-
         except discord.Forbidden:
-
-            await message.reply("I cannot remove that role.")
+            await message.reply("I don't have permission to remove that role.")
 
         return True
 
     # DELETE ROLE
-
-    match = re.search(
-        r"delete (?:the )?role (.+)",
-        content
-    )
-
-    if match:
-
-        if not can_manage:
-            await message.reply("Permission denied.")
-            return True
-
-        role_name = match.group(1).strip().strip('"')
-
-        role = discord.utils.get(
-            message.guild.roles,
-            name=role_name
+    if "delete role" in content:
+        match = re.search(
+            r"delete (?:the )?role (?:called|named)?\s*(.+)",
+            content
         )
 
-        if role is None:
-            await message.reply("Role not found.")
+        if not match:
+            await message.reply("Tell me the exact role name to delete.")
             return True
 
-        if role >= message.guild.me.top_role:
+        role_name = match.group(1).strip()
+        role = discord.utils.find(
+            lambda r: r.name.lower() == role_name,
+            guild.roles
+        )
+
+        if not role:
+            await message.reply("I couldn't find that role.")
+            return True
+
+        if role >= guild.me.top_role:
             await message.reply("That role is above my highest role.")
             return True
 
-        try:
-
-            await role.delete()
-
-            await message.reply(
-                f"Deleted role **{role_name}**."
-            )
-
-        except discord.Forbidden:
-
-            await message.reply("I cannot delete that role.")
-
+        await message.reply(
+            f"Please confirm deletion of **{role.name}** by typing "
+            f"`!deleterole {role.id}`."
+        )
         return True
 
     # KICK MEMBER
+    if "kick" in content and message.mentions:
+        member = message.mentions[0]
 
-    match = re.search(
-        r"kick <@!?(\d+)>",
-        message.content,
-        re.IGNORECASE
-    )
+        if member.id == OWNER_ID:
+            await message.reply("I can't kick the bot owner.")
+            return True
 
-    if match:
+        if member.top_role >= guild.me.top_role:
+            await message.reply("That member's highest role is above mine.")
+            return True
 
-        can_kick_member = (
-            message.author.id == OWNER_ID
-            or permissions.administrator
-            or permissions.kick_members
+        await message.reply(
+            f"Please confirm the kick by typing `!kick {member.id}`."
         )
-
-        if not can_kick_member:
-            await message.reply("Permission denied.")
-            return True
-
-        member = message.guild.get_member(
-            int(match.group(1))
-        )
-
-        if member is None:
-            await message.reply("Member not found.")
-            return True
-
-        if member == message.guild.me:
-            await message.reply("I cannot kick myself.")
-            return True
-
-        if member.top_role >= message.guild.me.top_role:
-            await message.reply("That member is above my role hierarchy.")
-            return True
-
-        try:
-
-            await member.kick(
-                reason=f"Requested by {message.author}"
-            )
-
-            await message.reply(
-                f"Kicked **{member}**."
-            )
-
-        except discord.Forbidden:
-
-            await message.reply("I cannot kick that member.")
-
         return True
 
     return False
 
-
 # ==============================
-# MESSAGE HANDLER
+# MESSAGE HANDLING
 # ==============================
 
 @bot.event
 async def on_message(message):
-
     if message.author.bot:
         return
 
-    await bot.process_commands(message)
+    try:
+        # Keep normal bot commands working
+        await bot.process_commands(message)
 
-    # PRIVATE OWNER DM
-
-    if message.guild is None:
-
-        if message.author.id != OWNER_ID:
+        if message.content.startswith("!"):
             return
 
-        await save_message(
-            str(message.author),
-            message.content
+        # OWNER PRIVATE DM
+        if isinstance(message.channel, discord.DMChannel):
+            if message.author.id != OWNER_ID:
+                return
+
+            await save_message(
+                message.channel.id,
+                message.author.display_name,
+                message.content
+            )
+
+            response = await ask_ai(
+                message.author,
+                message.content,
+                include_private_memory=True
+            )
+
+            if response:
+                await save_message(
+                    message.channel.id,
+                    "Tokyo",
+                    response
+                )
+                await send_long_message(message.channel, response)
+
+            return
+
+        # SERVER MENTION DETECTION
+        if message.guild is None:
+            return
+
+        bot_id = bot.user.id
+
+        mentioned = (
+            bot.user in message.mentions
+            or bot_id in message.raw_mentions
+            or re.search(
+                rf"<@!?{bot_id}>",
+                message.content
+            ) is not None
         )
 
-        response = await ask_ai(
+        if not mentioned:
+            return
+
+        logger.info(
+            "Bot mention detected: %s in channel %s",
             message.author,
-            message.content
+            message.channel.id
         )
 
-        await save_message(
-            "Tokyo",
-            response
-        )
-
-        await send_long_message(
-            message.channel,
-            response
-        )
-
-        return
-
-    # SERVER MENTIONS
-
-    if bot.user and any(
-    user.id == bot.user.id
-    for user in message.mentions
-):
-
-        handled = await handle_natural_action(message)
-
-        if handled:
+        # Handle moderation requests first
+        if await handle_natural_action(message):
             return
 
-        image_handled = await handle_image_request(message)
-
-        if image_handled:
+        # Handle image requests
+        if await handle_image_request(message):
             return
 
-        cleaned_message = re.sub(
-            r"<@!?\d+>",
+        # Remove the bot mention before sending text to AI
+        clean_message = re.sub(
+            rf"<@!?{bot_id}>",
             "",
             message.content
         ).strip()
 
-        if not cleaned_message:
-            cleaned_message = "Hello Tokyo."
+        if not clean_message:
+            clean_message = "Hello!"
 
         await save_message(
-            str(message.author),
-            cleaned_message
+            message.channel.id,
+            message.author.display_name,
+            clean_message
         )
 
         response = await ask_ai(
             message.author,
-            cleaned_message
+            clean_message
         )
 
-        await save_message(
-            "Tokyo",
-            response
-        )
+        if response:
+            await save_message(
+                message.channel.id,
+                "Tokyo",
+                response
+            )
 
-        await send_long_message(
-            message.channel,
-            response
-        )
+            await send_long_message(
+                message.channel,
+                response
+            )
+
+    except Exception:
+        logger.exception("Error while handling a message")
+
+        try:
+            await message.reply(
+                "Something went wrong while processing that message."
+            )
+        except discord.HTTPException:
+            pass
 
 
 # ==============================
-# STARTUP
+# BOT STARTUP
 # ==============================
+
+@bot.event
+async def on_ready():
+    logger.info("Tokyo is online as %s", bot.user)
+    logger.info(
+        "Message Content Intent in code: %s",
+        bot.intents.message_content
+    )
+
 
 async def main():
     await initialize_database()
-
-    async with bot:
-        await bot.start(TOKEN)
+    await bot.start(TOKEN)
 
 
 if __name__ == "__main__":
-    import asyncio
-    asyncio.run(main())
+    asyncio.run(main()) 
