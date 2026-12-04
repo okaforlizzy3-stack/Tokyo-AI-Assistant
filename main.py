@@ -21,37 +21,37 @@ from discord.ext import commands
 # ==============================
 # CONFIGURATION
 # ==============================
-l
-ogging.basicConfig(
+
+logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
 )
-l
-ogger = logging.getLogger("tokyo")
-T
-OKEN = os.environ["DISCORD_TOKEN"]
+
+logger = logging.getLogger("tokyo")
+
+TOKEN = os.environ["DISCORD_TOKEN"]
 OWNER_ID = int(os.environ["OWNER_ID"])
 GROQ_API_KEY = os.environ["GROQ_API_KEY"]
-M
-ODEL = "openai/gpt-oss-120b"
+
+MODEL = "openai/gpt-oss-120b"
 DATABASE = "tokyo.db"
-i
-ntents = discord.Intents.default()
+
+intents = discord.Intents.default()
 intents.message_content = True
 intents.members = True
-b
-ot = commands.Bot(
+
+bot = commands.Bot(
     command_prefix="!",
     intents=intents
 )
-c
-lient = AsyncGroq(
+
+client = AsyncGroq(
     api_key=GROQ_API_KEY,
     max_retries=0,
     timeout=30.0,
 )
-A
-I_SEMAPHORE = asyncio.Semaphore(2)
+
+AI_SEMAPHORE = asyncio.Semaphore(2)
 
 # ==============================
 # DATABASE
