@@ -6,8 +6,7 @@ import logging
 import aiohttp
 import aiosqlite
 import discord
-f
-rom datetime import datetime, timezone
+from datetime import datetime, timezone
 from groq import (
     AsyncGroq,
     RateLimitError,
