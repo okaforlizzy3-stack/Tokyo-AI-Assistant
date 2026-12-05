@@ -949,19 +949,27 @@ async def handle_natural_action(message):
 
 @bot.event
 async def on_message(message):
+
     if message.author.bot:
         return
 
     try:
-        # Keep normal bot commands working
+        # Process existing commands
         await bot.process_commands(message)
 
         if message.content.startswith("!"):
             return
 
-        # OWNER PRIVATE DM
-        if isinstance(message.channel, discord.DMChannel):
+        # ==============================
+        # PRIVATE DM
+        # ==============================
+
+        if message.guild is None:
+
             if message.author.id != OWNER_ID:
+                return
+
+            if await handle_image_request(message):
                 return
 
             await save_message(
@@ -976,51 +984,43 @@ async def on_message(message):
                 include_private_memory=True
             )
 
-            if response:
-                await save_message(
-                    message.channel.id,
-                    "Tokyo",
-                    response
-                )
-                await send_long_message(message.channel, response)
+            await save_message(
+                message.channel.id,
+                "Tokyo",
+                response
+            )
+
+            await send_long_message(
+                message.channel,
+                response
+            )
 
             return
 
-        # SERVER MENTION DETECTION
-        if message.guild is None:
-            return
+        # ==============================
+        # SERVER MENTION
+        # ==============================
 
-        bot_id = bot.user.id
-
-        mentioned = (
-            bot.user in message.mentions
-            or bot_id in message.raw_mentions
-            or re.search(
-                rf"<@!?{bot_id}>",
-                message.content
-            ) is not None
-        )
-
-        if not mentioned:
+        if bot.user not in message.mentions:
             return
 
         logger.info(
-            "Bot mention detected: %s in channel %s",
+            "Tokyo mentioned by %s in %s",
             message.author,
-            message.channel.id
+            message.channel
         )
 
-        # Handle moderation requests first
+        # Moderation requests
         if await handle_natural_action(message):
             return
 
-        # Handle image requests
+        # Image requests
         if await handle_image_request(message):
             return
 
-        # Remove the bot mention before sending text to AI
+        # Remove Tokyo's mention
         clean_message = re.sub(
-            rf"<@!?{bot_id}>",
+            rf"<@!?{bot.user.id}>",
             "",
             message.content
         ).strip()
@@ -1039,20 +1039,21 @@ async def on_message(message):
             clean_message
         )
 
-        if response:
-            await save_message(
-                message.channel.id,
-                "Tokyo",
-                response
-            )
+        await save_message(
+            message.channel.id,
+            "Tokyo",
+            response
+        )
 
-            await send_long_message(
-                message.channel,
-                response
-            )
+        await send_long_message(
+            message.channel,
+            response
+        )
 
     except Exception:
-        logger.exception("Error while handling a message")
+        logger.exception(
+            "Error while handling a message"
+        )
 
         try:
             await message.reply(
