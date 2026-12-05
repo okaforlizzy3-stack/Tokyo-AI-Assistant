@@ -819,29 +819,42 @@ async def handle_natural_action(message):
             await message.reply("I couldn't create that role.")
 
         return True
-
     # ASSIGN ROLE
     if "give" in content or "assign" in content:
-        if not message.mentions:
-            return False
+        members = [
+            m for m in message.mentions
+            if m.id != bot.user.id
+        ]
 
-        member = message.mentions[0]
+        if not members:
+            await message.reply("Please mention the member.")
+            return True
 
-        match = re.search(
-            r"(?:role|the role) (?:called|named)?\s*(.+)",
-            content
-        )
+        member = members[0]
 
-        if not match:
-            return False
+        if message.role_mentions:
+            role = message.role_mentions[0]
+        else:
+            clean = re.sub(r"<@!?&?\d+>", "", message.content)
 
-        role_name = match.group(1).strip()
-        role = discord.utils.find(
-            lambda r: r.name.lower() == role_name,
-            guild.roles
-        )
+            match = re.search(
+                r"(?:give|assign)\s+(?:the\s+)?role\s+(.+?)\s+to\b",
+                clean,
+                re.IGNORECASE
+            )
 
-        if not role:
+            if not match:
+                await message.reply("Please mention or name the role.")
+                return True
+
+            role_name = match.group(1).strip()
+
+            role = discord.utils.find(
+                lambda r: r.name.lower() == role_name.lower(),
+                guild.roles
+            )
+
+        if role is None:
             await message.reply("I couldn't find that role.")
             return True
 
@@ -857,7 +870,7 @@ async def handle_natural_action(message):
         except discord.Forbidden:
             await message.reply("I don't have permission to assign that role.")
 
-        return True
+        return True 
 
     # REMOVE ROLE FROM MEMBER
     if "remove" in content and "role" in content:
