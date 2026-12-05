@@ -80,12 +80,12 @@ async def initialize_database():
 async def save_message(channel_id, author, content):
     async with aiosqlite.connect(DATABASE) as db:
         await db.execute(
-            "INSERT INTO messages VALUES (?, ?, ?)",
-            (
-                str(author),
-                content,
-                datetime.now(timezone.utc).isoformat()
-            )
+            """
+            INSERT INTO messages
+            (channel_id, author, content, created_at)
+            VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+            """,
+            (channel_id, author, content)
         )
         await db.commit()
         
