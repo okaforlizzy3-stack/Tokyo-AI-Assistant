@@ -77,7 +77,7 @@ async def initialize_database():
         await db.commit()
 
 
-async def save_message(author, content):
+async def save_message(channel_id, author, content):
     async with aiosqlite.connect(DATABASE) as db:
         await db.execute(
             "INSERT INTO messages VALUES (?, ?, ?)",
@@ -88,7 +88,7 @@ async def save_message(author, content):
             )
         )
         await db.commit()
-
+        
 
 async def get_history(limit=15):
     async with aiosqlite.connect(DATABASE) as db:
@@ -166,19 +166,21 @@ async def memory(ctx):
 # ==============================
 
 def can_moderate(ctx):
-    if ctx.author.id == OWNER_ID:
+    author = ctx.author
+
+    if author.id == OWNER_ID:
         return True
 
-    if ctx.guild is None:
+    if getattr(ctx, "guild", None) is None:
         return False
 
-    permissions = ctx.author.guild_permissions
+    permissions = author.guild_permissions
 
     return (
         permissions.administrator
         or permissions.manage_roles
     )
-
+    
 
 def can_kick(ctx):
     if ctx.author.id == OWNER_ID:
