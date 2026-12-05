@@ -166,12 +166,17 @@ async def memory(ctx):
 # ==============================
 
 def can_moderate(ctx):
-    author = ctx.author
+    author = getattr(ctx, "author", ctx)
 
     if author.id == OWNER_ID:
         return True
 
-    if getattr(ctx, "guild", None) is None:
+    guild = getattr(ctx, "guild", None)
+
+    if guild is None:
+        guild = getattr(author, "guild", None)
+
+    if guild is None:
         return False
 
     permissions = author.guild_permissions
@@ -179,7 +184,7 @@ def can_moderate(ctx):
     return (
         permissions.administrator
         or permissions.manage_roles
-    )
+    ) 
     
 
 def can_kick(ctx):
